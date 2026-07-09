@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <style>
+      .white-base { fill: #f8f4e6; stroke: #4b3b2a; stroke-width: 3; stroke-linejoin: round; }
+      .white-detail { fill: none; stroke: #4b3b2a; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+      .black-base { fill: #26313f; stroke: #f2d38b; stroke-width: 3; stroke-linejoin: round; }
+      .black-detail { fill: none; stroke: #f2d38b; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+
+    <symbol id="white-pawn" viewBox="0 0 100 100">
+      <circle class="white-base" cx="50" cy="28" r="15" />
+      <path class="white-base" d="M36 46h28l7 34H29z" />
+      <path class="white-base" d="M24 80h52v10H24z" />
+    </symbol>
+    <symbol id="black-pawn" viewBox="0 0 100 100">
+      <circle class="black-base" cx="50" cy="28" r="15" />
+      <path class="black-base" d="M36 46h28l7 34H29z" />
+      <path class="black-base" d="M24 80h52v10H24z" />
+    </symbol>
+
+    <symbol id="white-rook" viewBox="0 0 100 100">
+      <path class="white-base" d="M25 20h12v10h10V20h10v10h10V20h12v24H25z" />
+      <path class="white-base" d="M32 44h36l5 36H27z" />
+      <path class="white-base" d="M22 80h56v10H22z" />
+    </symbol>
+    <symbol id="black-rook" viewBox="0 0 100 100">
+      <path class="black-base" d="M25 20h12v10h10V20h10v10h10V20h12v24H25z" />
+      <path class="black-base" d="M32 44h36l5 36H27z" />
+      <path class="black-base" d="M22 80h56v10H22z" />
+    </symbol>
+
+    <symbol id="white-knight" viewBox="0 0 100 100">
+      <path class="white-base" d="M28 82h50v8H22c2-16 8-28 21-36-8-7-7-19 2-31 9-2 18 1 27 10 5 11 4 22-4 34l10 15z" />
+      <path class="white-detail" d="M45 25l-3 11M58 38h1M43 55h22" />
+    </symbol>
+    <symbol id="black-knight" viewBox="0 0 100 100">
+      <path class="black-base" d="M28 82h50v8H22c2-16 8-28 21-36-8-7-7-19 2-31 9-2 18 1 27 10 5 11 4 22-4 34l10 15z" />
+      <path class="black-detail" d="M45 25l-3 11M58 38h1M43 55h22" />
+    </symbol>
+
+    <symbol id="white-bishop" viewBox="0 0 100 100">
+      <path class="white-base" d="M50 14c15 12 20 25 6 43h-12C30 39 35 26 50 14z" />
+      <path class="white-base" d="M36 57h28l8 23H28z" />
+      <path class="white-base" d="M23 80h54v10H23z" />
+      <path class="white-detail" d="M57 25L43 43" />
+    </symbol>
+    <symbol id="black-bishop" viewBox="0 0 100 100">
+      <path class="black-base" d="M50 14c15 12 20 25 6 43h-12C30 39 35 26 50 14z" />
+      <path class="black-base" d="M36 57h28l8 23H28z" />
+      <path class="black-base" d="M23 80h54v10H23z" />
+      <path class="black-detail" d="M57 25L43 43" />
+    </symbol>
+
+    <symbol id="white-queen" viewBox="0 0 100 100">
+      <path class="white-base" d="M22 30l14 28 14-34 14 34 14-28-8 50H30z" />
+      <circle class="white-base" cx="22" cy="28" r="6" />
+      <circle class="white-base" cx="50" cy="20" r="6" />
+      <circle class="white-base" cx="78" cy="28" r="6" />
+      <path class="white-base" d="M24 80h52v10H24z" />
+    </symbol>
+    <symbol id="black-queen" viewBox="0 0 100 100">
+      <path class="black-base" d="M22 30l14 28 14-34 14 34 14-28-8 50H30z" />
+      <circle class="black-base" cx="22" cy="28" r="6" />
+      <circle class="black-base" cx="50" cy="20" r="6" />
+      <circle class="black-base" cx="78" cy="28" r="6" />
+      <path class="black-base" d="M24 80h52v10H24z" />
+    </symbol>
+
+    <symbol id="white-king" viewBox="0 0 100 100">
+      <path class="white-detail" d="M50 12v20M41 22h18" />
+      <path class="white-base" d="M34 39c0-12 32-12 32 0 0 8-6 12-10 18h-12c-4-6-10-10-10-18z" />
+      <path class="white-base" d="M35 57h30l8 23H27z" />
+      <path class="white-base" d="M23 80h54v10H23z" />
+    </symbol>
+    <symbol id="black-king" viewBox="0 0 100 100">
+      <path class="black-detail" d="M50 12v20M41 22h18" />
+      <path class="black-base" d="M34 39c0-12 32-12 32 0 0 8-6 12-10 18h-12c-4-6-10-10-10-18z" />
+      <path class="black-base" d="M35 57h30l8 23H27z" />
+      <path class="black-base" d="M23 80h54v10H23z" />
+    </symbol>
+  </defs>
+</svg>
