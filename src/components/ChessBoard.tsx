@@ -8,6 +8,7 @@ type ChessBoardProps = {
   selectedSquare: Square | null
   legalTargets: Square[]
   lastMove: { from: Square; to: Square } | null
+  checkedKingSquare: Square | null
   onSquareClick: (square: Square) => void
 }
 
@@ -16,6 +17,7 @@ export function ChessBoard({
   selectedSquare,
   legalTargets,
   lastMove,
+  checkedKingSquare,
   onSquareClick,
 }: ChessBoardProps) {
   return (
@@ -24,12 +26,14 @@ export function ChessBoard({
         const isSelected = selectedSquare === square
         const isTarget = legalTargets.includes(square)
         const isLastMove = lastMove?.from === square || lastMove?.to === square
+        const isCheck = checkedKingSquare === square
         const squareClasses = [
           'square',
           isDarkSquare(square) ? 'square-dark' : 'square-light',
           isSelected ? 'square-selected' : '',
           isTarget ? 'square-target' : '',
           isLastMove ? 'square-last-move' : '',
+          isCheck ? 'square-check' : '',
         ]
           .filter(Boolean)
           .join(' ')

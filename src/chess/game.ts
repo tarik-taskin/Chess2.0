@@ -66,6 +66,22 @@ export function getGameStatus(chess: Chess): GameStatus {
   }
 }
 
+export function getCheckedKingSquare(chess: Chess): Square | null {
+  if (!chess.inCheck()) {
+    return null
+  }
+
+  const kingColor = chess.turn()
+
+  for (const square of createBoardSquares(chess)) {
+    if (square.piece?.type === 'k' && square.piece.color === kingColor) {
+      return square.square
+    }
+  }
+
+  return null
+}
+
 export function isDarkSquare(square: Square): boolean {
   const fileIndex = files.indexOf(square[0] as (typeof files)[number])
   const rankNumber = Number(square[1])
