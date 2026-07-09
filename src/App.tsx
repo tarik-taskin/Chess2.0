@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { Chess, type Move, type Square } from 'chess.js'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js'
 import { RotateCcw, Undo2 } from 'lucide-react'
 import './App.css'
 import { ChessBoard } from './components/ChessBoard'
@@ -16,6 +16,19 @@ type GameSnapshot = {
   lastMove: { from: Square; to: Square } | null
 }
 
+type PendingPromotion = {
+  from: Square
+  to: Square
+  color: 'w' | 'b'
+}
+
+type PendingAnimation = {
+  to: Square
+  fromRect: DOMRect
+}
+
+const promotionPieces: PieceSymbol[] = ['q', 'r', 'b', 'n']
+
 function createSnapshot(chess: Chess): GameSnapshot {
   const history = chess.history({ verbose: true })
   const lastMove = history.at(-1)
@@ -29,8 +42,10 @@ function createSnapshot(chess: Chess): GameSnapshot {
 
 function App() {
   const chessRef = useRef(new Chess())
+  const pendingAnimationRef = useRef<PendingAnimation | null>(null)
   const [snapshot, setSnapshot] = useState(() => createSnapshot(chessRef.current))
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null)
+  const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null)
 
   const chess = useMemo(() => new Chess(snapshot.fen), [snapshot.fen])
   const squares = useMemo(() => createBoardSquares(chess), [chess])
@@ -45,14 +60,62 @@ function App() {
     setSnapshot(createSnapshot(chessRef.current))
   }
 
+  function captureMoveAnimation(from: Square, to: Square) {
+    const movingPiece = document.querySelector(`[data-square="${from}"] .piece`)
+    const fromRect = movingPiece?.getBoundingClientRect()
+
+    pendingAnimationRef.current = fromRect ? { to, fromRect } : null
+  }
+
+  function playMove(from: Square, to: Square, promotion?: PieceSymbol) {
+    const activeGame = chessRef.current
+    const piece = activeGame.get(from)
+
+    if (!piece) {
+      return
+    }
+
+    if (!promotion && isPromotionMove(from, to)) {
+      setPendingPromotion({ from, to, color: piece.color })
+      setSelectedSquare(null)
+      return
+    }
+
+    try {
+      captureMoveAnimation(from, to)
+      activeGame.move({ from, to, promotion })
+      setSelectedSquare(null)
+      setPendingPromotion(null)
+      syncGame()
+    } catch {
+      pendingAnimationRef.current = null
+    }
+  }
+
+  function isPromotionMove(from: Square, to: Square) {
+    const piece = chessRef.current.get(from)
+    const promotionRank = piece?.color === 'w' ? '8' : '1'
+
+    return piece?.type === 'p' && to[1] === promotionRank
+  }
+
+  function handleMoveAttempt(from: Square, to: Square) {
+    const legalMoves = chessRef.current.moves({ square: from, verbose: true })
+
+    if (!legalMoves.some((move) => move.to === to)) {
+      setSelectedSquare(null)
+      return
+    }
+
+    playMove(from, to)
+  }
+
   function handleSquareClick(square: Square) {
     const activeGame = chessRef.current
     const clickedPiece = activeGame.get(square)
 
     if (selectedSquare && legalTargets.includes(square)) {
-      activeGame.move({ from: selectedSquare, to: square, promotion: 'q' })
-      setSelectedSquare(null)
-      syncGame()
+      playMove(selectedSquare, square)
       return
     }
 
@@ -67,14 +130,50 @@ function App() {
   function resetGame() {
     chessRef.current.reset()
     setSelectedSquare(null)
+    setPendingPromotion(null)
+    pendingAnimationRef.current = null
     syncGame()
   }
 
   function undoMove() {
     chessRef.current.undo()
     setSelectedSquare(null)
+    setPendingPromotion(null)
+    pendingAnimationRef.current = null
     syncGame()
   }
+
+  useLayoutEffect(() => {
+    const pendingAnimation = pendingAnimationRef.current
+
+    if (!pendingAnimation) {
+      return
+    }
+
+    pendingAnimationRef.current = null
+
+    const movedPiece = document.querySelector(`[data-square="${pendingAnimation.to}"] .piece`)
+    const toRect = movedPiece?.getBoundingClientRect()
+
+    if (!movedPiece || !toRect) {
+      return
+    }
+
+    const deltaX = pendingAnimation.fromRect.left - toRect.left
+    const deltaY = pendingAnimation.fromRect.top - toRect.top
+
+    movedPiece.animate(
+      [
+        { transform: `translate(${deltaX}px, ${deltaY}px) scale(1.04)`, offset: 0 },
+        { transform: 'translate(0, 0) scale(1.04)', offset: 0.78 },
+        { transform: 'translate(0, 0) scale(1)', offset: 1 },
+      ],
+      {
+        duration: 260,
+        easing: 'cubic-bezier(0.18, 0.86, 0.28, 1)',
+      },
+    )
+  }, [snapshot.fen])
 
   return (
     <main className="app-shell">
@@ -112,7 +211,9 @@ function App() {
             legalTargets={legalTargets}
             lastMove={snapshot.lastMove}
             checkedKingSquare={checkedKingSquare}
+            activeColor={chess.turn()}
             onSquareClick={handleSquareClick}
+            onMoveAttempt={handleMoveAttempt}
           />
         </div>
       </section>
@@ -135,6 +236,29 @@ function App() {
           )}
         </ol>
       </section>
+
+      {pendingPromotion ? (
+        <div className="promotion-backdrop" role="presentation">
+          <div className="promotion-modal" role="dialog" aria-modal="true" aria-labelledby="promotion-title">
+            <h2 id="promotion-title">Promote pawn</h2>
+            <div className="promotion-options">
+              {promotionPieces.map((piece) => (
+                <button
+                  key={piece}
+                  type="button"
+                  className="promotion-option"
+                  onClick={() => playMove(pendingPromotion.from, pendingPromotion.to, piece)}
+                >
+                  {piece.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="promotion-cancel" onClick={() => setPendingPromotion(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
     </main>
   )
 }

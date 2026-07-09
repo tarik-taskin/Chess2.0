@@ -1,5 +1,6 @@
-import type { Square } from 'chess.js'
-import type { BoardSquare } from '../chess/game'
+import { useRef, useState, type PointerEvent } from 'react'
+import type { Color, Square } from 'chess.js'
+import type { BoardPiece, BoardSquare } from '../chess/game'
 import { isDarkSquare } from '../chess/game'
 import { Piece } from './Piece'
 
@@ -9,7 +10,20 @@ type ChessBoardProps = {
   legalTargets: Square[]
   lastMove: { from: Square; to: Square } | null
   checkedKingSquare: Square | null
+  activeColor: Color
   onSquareClick: (square: Square) => void
+  onMoveAttempt: (from: Square, to: Square) => void
+}
+
+type DragState = {
+  from: Square
+  piece: BoardPiece
+  pointerId: number
+  startX: number
+  startY: number
+  x: number
+  y: number
+  isDragging: boolean
 }
 
 export function ChessBoard({
@@ -18,8 +32,86 @@ export function ChessBoard({
   legalTargets,
   lastMove,
   checkedKingSquare,
+  activeColor,
   onSquareClick,
+  onMoveAttempt,
 }: ChessBoardProps) {
+  const [dragState, setDragState] = useState<DragState | null>(null)
+  const suppressClickRef = useRef(false)
+
+  function getSquareFromPoint(x: number, y: number): Square | null {
+    const element = document.elementFromPoint(x, y)
+    const squareElement = element?.closest<HTMLElement>('[data-square]')
+
+    return (squareElement?.dataset.square as Square | undefined) ?? null
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLButtonElement>, square: Square, piece: BoardPiece | null) {
+    if (!piece || piece.color !== activeColor || event.button !== 0) {
+      return
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId)
+    onSquareClick(square)
+    setDragState({
+      from: square,
+      piece,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      x: event.clientX,
+      y: event.clientY,
+      isDragging: false,
+    })
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLButtonElement>) {
+    setDragState((current) => {
+      if (!current || current.pointerId !== event.pointerId) {
+        return current
+      }
+
+      const distance = Math.hypot(event.clientX - current.startX, event.clientY - current.startY)
+
+      return {
+        ...current,
+        x: event.clientX,
+        y: event.clientY,
+        isDragging: current.isDragging || distance > 6,
+      }
+    })
+  }
+
+  function handlePointerUp(event: PointerEvent<HTMLButtonElement>) {
+    if (!dragState || dragState.pointerId !== event.pointerId) {
+      return
+    }
+
+    if (dragState.isDragging) {
+      const targetSquare = getSquareFromPoint(event.clientX, event.clientY)
+
+      suppressClickRef.current = true
+      if (targetSquare && targetSquare !== dragState.from) {
+        onMoveAttempt(dragState.from, targetSquare)
+      }
+    }
+
+    setDragState(null)
+  }
+
+  function handlePointerCancel() {
+    setDragState(null)
+  }
+
+  function handleClick(square: Square) {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false
+      return
+    }
+
+    onSquareClick(square)
+  }
+
   return (
     <div className="board" role="grid" aria-label="Chess board">
       {squares.map(({ square, piece }) => {
@@ -27,6 +119,7 @@ export function ChessBoard({
         const isTarget = legalTargets.includes(square)
         const isLastMove = lastMove?.from === square || lastMove?.to === square
         const isCheck = checkedKingSquare === square
+        const isDragSource = dragState?.from === square && dragState.isDragging
         const squareClasses = [
           'square',
           isDarkSquare(square) ? 'square-dark' : 'square-light',
@@ -34,6 +127,7 @@ export function ChessBoard({
           isTarget ? 'square-target' : '',
           isLastMove ? 'square-last-move' : '',
           isCheck ? 'square-check' : '',
+          isDragSource ? 'square-dragging-source' : '',
         ]
           .filter(Boolean)
           .join(' ')
@@ -42,7 +136,12 @@ export function ChessBoard({
           <button
             className={squareClasses}
             key={square}
-            onClick={() => onSquareClick(square)}
+            data-square={square}
+            onClick={() => handleClick(square)}
+            onPointerCancel={handlePointerCancel}
+            onPointerDown={(event) => handlePointerDown(event, square, piece)}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
             role="gridcell"
             type="button"
             aria-label={piece ? `${square} occupied` : `${square} empty`}
@@ -53,6 +152,11 @@ export function ChessBoard({
           </button>
         )
       })}
+      {dragState?.isDragging ? (
+        <div className="drag-piece" style={{ left: dragState.x, top: dragState.y }}>
+          <Piece color={dragState.piece.color} type={dragState.piece.type} />
+        </div>
+      ) : null}
     </div>
   )
 }
