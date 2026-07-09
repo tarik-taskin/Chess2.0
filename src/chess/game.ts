@@ -70,5 +70,5 @@ export function isDarkSquare(square: Square): boolean {
   const fileIndex = files.indexOf(square[0] as (typeof files)[number])
   const rankNumber = Number(square[1])
 
-  return (fileIndex + rankNumber) % 2 === 0
+  return (fileIndex + rankNumber) % 2 !== 0
 }
