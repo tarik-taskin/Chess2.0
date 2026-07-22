@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js'
+import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js'
 import { RotateCcw, Undo2 } from 'lucide-react'
 import './App.css'
 import { ChessBoard } from './components/ChessBoard'
 import {
+  type BoardOrientation,
   createBoardSquares,
   getCheckedKingSquare,
   getGameStatus,
@@ -27,6 +28,9 @@ type PendingAnimation = {
   fromRect: DOMRect
 }
 
+type GameMode = 'local' | 'bot'
+type PlayerColor = 'white' | 'black'
+
 const promotionPieces: PieceSymbol[] = ['q', 'r', 'b', 'n']
 
 function createSnapshot(chess: Chess): GameSnapshot {
@@ -46,15 +50,22 @@ function App() {
   const [snapshot, setSnapshot] = useState(() => createSnapshot(chessRef.current))
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null)
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null)
+  const [gameMode, setGameMode] = useState<GameMode>('local')
+  const [playerColor, setPlayerColor] = useState<PlayerColor>('white')
 
   const chess = useMemo(() => new Chess(snapshot.fen), [snapshot.fen])
-  const squares = useMemo(() => createBoardSquares(chess), [chess])
+  const boardOrientation: BoardOrientation = gameMode === 'bot' ? playerColor : 'white'
+  const playerTurn: Color = playerColor === 'white' ? 'w' : 'b'
+  const isBotTurn = gameMode === 'bot' && chess.turn() !== playerTurn && !chess.isGameOver()
+  const activeColor = gameMode === 'local' ? chess.turn() : isBotTurn ? null : playerTurn
+  const squares = useMemo(() => createBoardSquares(chess, boardOrientation), [chess, boardOrientation])
   const status = useMemo(() => getGameStatus(chess), [chess])
   const checkedKingSquare = useMemo(() => getCheckedKingSquare(chess), [chess])
   const legalTargets = useMemo(
-    () => (selectedSquare ? getLegalTargets(chess, selectedSquare) : []),
-    [chess, selectedSquare],
+    () => (selectedSquare && !isBotTurn ? getLegalTargets(chess, selectedSquare) : []),
+    [chess, isBotTurn, selectedSquare],
   )
+  const modeStatus = isBotTurn ? 'Bot thinking' : status.label
 
   function syncGame() {
     setSnapshot(createSnapshot(chessRef.current))
@@ -100,6 +111,10 @@ function App() {
   }
 
   function handleMoveAttempt(from: Square, to: Square) {
+    if (isBotTurn) {
+      return
+    }
+
     const legalMoves = chessRef.current.moves({ square: from, verbose: true })
 
     if (!legalMoves.some((move) => move.to === to)) {
@@ -111,6 +126,10 @@ function App() {
   }
 
   function handleSquareClick(square: Square) {
+    if (isBotTurn) {
+      return
+    }
+
     const activeGame = chessRef.current
     const clickedPiece = activeGame.get(square)
 
@@ -132,6 +151,16 @@ function App() {
     setSelectedSquare(null)
     setPendingPromotion(null)
     pendingAnimationRef.current = null
+    syncGame()
+  }
+
+  function resetForModeChange(nextMode: GameMode, nextColor = playerColor) {
+    chessRef.current.reset()
+    pendingAnimationRef.current = null
+    setSelectedSquare(null)
+    setPendingPromotion(null)
+    setGameMode(nextMode)
+    setPlayerColor(nextColor)
     syncGame()
   }
 
@@ -185,7 +214,7 @@ function App() {
 
         <div className="topbar-actions" aria-label="Game controls">
           <div className="game-status" data-over={status.isOver}>
-            {status.label}
+            {modeStatus}
           </div>
           <button type="button" className="icon-button" onClick={resetGame}>
             <RotateCcw size={18} aria-hidden="true" />
@@ -203,6 +232,45 @@ function App() {
         </div>
       </section>
 
+      <section className="mode-strip" aria-label="Game mode">
+        <div className="segmented-control">
+          <button
+            type="button"
+            aria-pressed={gameMode === 'local'}
+            onClick={() => resetForModeChange('local')}
+          >
+            Local 2P
+          </button>
+          <button type="button" aria-pressed={gameMode === 'bot'} onClick={() => resetForModeChange('bot')}>
+            Vs Bot
+          </button>
+        </div>
+
+        {gameMode === 'bot' ? (
+          <div className="color-picker" aria-label="Player color">
+            <span>Play as</span>
+            <div className="segmented-control">
+              <button
+                type="button"
+                aria-pressed={playerColor === 'white'}
+                onClick={() => resetForModeChange('bot', 'white')}
+              >
+                White
+              </button>
+              <button
+                type="button"
+                aria-pressed={playerColor === 'black'}
+                onClick={() => resetForModeChange('bot', 'black')}
+              >
+                Black
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mode-note">Local two-player alternates both sides on this board.</div>
+        )}
+      </section>
+
       <section className="game-layout" aria-label="Chess game">
         <div className="board-frame">
           <ChessBoard
@@ -211,7 +279,7 @@ function App() {
             legalTargets={legalTargets}
             lastMove={snapshot.lastMove}
             checkedKingSquare={checkedKingSquare}
-            activeColor={chess.turn()}
+            activeColor={activeColor}
             onSquareClick={handleSquareClick}
             onMoveAttempt={handleMoveAttempt}
           />

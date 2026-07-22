@@ -16,15 +16,19 @@ export type GameStatus = {
   isOver: boolean
 }
 
+export type BoardOrientation = 'white' | 'black'
+
 const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const
 const ranks = ['8', '7', '6', '5', '4', '3', '2', '1'] as const
 
-export function createBoardSquares(chess: Chess): BoardSquare[] {
-  const board = chess.board()
+export function createBoardSquares(chess: Chess, orientation: BoardOrientation = 'white'): BoardSquare[] {
+  const orientedRanks = orientation === 'white' ? ranks : [...ranks].reverse()
+  const orientedFiles = orientation === 'white' ? files : [...files].reverse()
 
-  return board.flatMap((rank, rankIndex) =>
-    rank.map((piece, fileIndex) => {
-      const square = `${files[fileIndex]}${ranks[rankIndex]}` as Square
+  return orientedRanks.flatMap((rank) =>
+    orientedFiles.map((file) => {
+      const square = `${file}${rank}` as Square
+      const piece = chess.get(square)
 
       return {
         square,

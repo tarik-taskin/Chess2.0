@@ -10,7 +10,7 @@ type ChessBoardProps = {
   legalTargets: Square[]
   lastMove: { from: Square; to: Square } | null
   checkedKingSquare: Square | null
-  activeColor: Color
+  activeColor: Color | null
   onSquareClick: (square: Square) => void
   onMoveAttempt: (from: Square, to: Square) => void
 }
@@ -47,7 +47,7 @@ export function ChessBoard({
   }
 
   function handlePointerDown(event: PointerEvent<HTMLButtonElement>, square: Square, piece: BoardPiece | null) {
-    if (!piece || piece.color !== activeColor || event.button !== 0) {
+    if (!activeColor || !piece || piece.color !== activeColor || event.button !== 0) {
       return
     }
 
