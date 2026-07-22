@@ -51,7 +51,7 @@ export function ChessBoard({
       return
     }
 
-    event.currentTarget.setPointerCapture(event.pointerId)
+    event.currentTarget.setPointerCapture?.(event.pointerId)
     onSquareClick(square)
     setDragState({
       from: square,

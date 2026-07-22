@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js'
 import { RotateCcw, Undo2 } from 'lucide-react'
 import './App.css'
@@ -10,6 +10,7 @@ import {
   getGameStatus,
   getLegalTargets,
 } from './chess/game'
+import { chooseBotMove } from './chess/bot'
 
 type GameSnapshot = {
   fen: string
@@ -47,6 +48,7 @@ function createSnapshot(chess: Chess): GameSnapshot {
 function App() {
   const chessRef = useRef(new Chess())
   const pendingAnimationRef = useRef<PendingAnimation | null>(null)
+  const botSearchIdRef = useRef(0)
   const [snapshot, setSnapshot] = useState(() => createSnapshot(chessRef.current))
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null)
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null)
@@ -147,6 +149,7 @@ function App() {
   }
 
   function resetGame() {
+    botSearchIdRef.current += 1
     chessRef.current.reset()
     setSelectedSquare(null)
     setPendingPromotion(null)
@@ -155,6 +158,7 @@ function App() {
   }
 
   function resetForModeChange(nextMode: GameMode, nextColor = playerColor) {
+    botSearchIdRef.current += 1
     chessRef.current.reset()
     pendingAnimationRef.current = null
     setSelectedSquare(null)
@@ -165,6 +169,7 @@ function App() {
   }
 
   function undoMove() {
+    botSearchIdRef.current += 1
     chessRef.current.undo()
     setSelectedSquare(null)
     setPendingPromotion(null)
@@ -203,6 +208,32 @@ function App() {
       },
     )
   }, [snapshot.fen])
+
+  useEffect(() => {
+    if (!isBotTurn || pendingPromotion || status.isOver) {
+      return
+    }
+
+    const searchId = botSearchIdRef.current + 1
+    botSearchIdRef.current = searchId
+    const fenAtSearchStart = snapshot.fen
+
+    const timeoutId = window.setTimeout(() => {
+      if (botSearchIdRef.current !== searchId || chessRef.current.fen() !== fenAtSearchStart) {
+        return
+      }
+
+      const botMove = chooseBotMove(fenAtSearchStart)
+
+      if (!botMove) {
+        return
+      }
+
+      playMove(botMove.from, botMove.to, botMove.promotion)
+    }, 450)
+
+    return () => window.clearTimeout(timeoutId)
+  }, [isBotTurn, pendingPromotion, snapshot.fen, status.isOver])
 
   return (
     <main className="app-shell">
