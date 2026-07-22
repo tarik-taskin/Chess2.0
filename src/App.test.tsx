@@ -131,6 +131,23 @@ describe('App chess flows', () => {
     expect(screen.getByText('White to move')).toBeInTheDocument()
   })
 
+  it('treats moving without choosing an augment as skipping that player offer', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await reachAugmentOffer(user)
+    await user.click(screen.getByRole('gridcell', { name: 'g1 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'f3 empty' }))
+
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black: choose or ignore')
+
+    await user.click(screen.getByRole('gridcell', { name: 'g8 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'f6 empty' }))
+
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Next offer at 12 plies')
+    expect(screen.queryByText(/Active for/)).not.toBeInTheDocument()
+  })
+
   it('lets both local players choose augments from the same offer window', async () => {
     const user = userEvent.setup()
     render(<App />)

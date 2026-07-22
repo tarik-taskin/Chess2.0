@@ -115,6 +115,18 @@ function App() {
     positionHistoryRef.current.push(snapshot)
   }
 
+  function clearOfferColor(color: Color) {
+    setAugmentOffer((offer) => {
+      if (!offer) {
+        return null
+      }
+
+      const remainingColors = offer.colors.filter((offerColor) => offerColor !== color)
+
+      return remainingColors.length > 0 ? { ...offer, colors: remainingColors } : null
+    })
+  }
+
   function captureMoveAnimation(from: Square, to: Square) {
     const movingPiece = document.querySelector(`[data-square="${from}"] .piece`)
     const fromRect = movingPiece?.getBoundingClientRect()
@@ -146,6 +158,7 @@ function App() {
       setSelectedSquare(null)
       setPendingPromotion(null)
       setActiveAugments(({ [piece.color]: _usedAugment, ...remainingAugments }) => remainingAugments)
+      clearOfferColor(piece.color)
       setShieldedQueenColors(nextShieldedQueenColors)
       syncGame(nextHistory, { from: move.from, to: move.to })
     } catch {
@@ -176,6 +189,7 @@ function App() {
     setSelectedSquare(null)
     setPendingPromotion(null)
     setActiveAugments(({ [activeAugmentForMove.color]: _usedAugment, ...remainingAugments }) => remainingAugments)
+    clearOfferColor(activeAugmentForMove.color)
     setShieldedQueenColors(nextShieldedQueenColors)
     syncGame(nextHistory, { from, to })
   }
@@ -281,18 +295,6 @@ function App() {
     setSnapshot(previousSnapshot)
   }
 
-  function clearCurrentOfferColor() {
-    setAugmentOffer((offer) => {
-      if (!offer) {
-        return null
-      }
-
-      const remainingColors = offer.colors.slice(1)
-
-      return remainingColors.length > 0 ? { ...offer, colors: remainingColors } : null
-    })
-  }
-
   function chooseAugment(augment: Augment) {
     botSearchIdRef.current += 1
     const offerColor = currentOfferColor
@@ -321,11 +323,13 @@ function App() {
       }))
     }
 
-    clearCurrentOfferColor()
+    clearOfferColor(offerColor)
   }
 
   function skipAugmentOffer() {
-    clearCurrentOfferColor()
+    if (currentOfferColor) {
+      clearOfferColor(currentOfferColor)
+    }
   }
 
   useLayoutEffect(() => {
