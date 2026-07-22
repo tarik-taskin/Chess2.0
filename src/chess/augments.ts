@@ -1,5 +1,7 @@
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
 
+type ShieldedQueenColor = Color | readonly Color[] | null
+
 export type AugmentId = 'pawn-diagonal' | 'bishop-knight' | 'summon-pawn' | 'queen-shield'
 
 export type Augment = {
@@ -65,17 +67,23 @@ function switchTurn(chess: Chess, movingColor: Color, didResetHalfmoveClock: boo
   chess.load(fenParts.join(' '))
 }
 
-export function isShieldedQueenCapture(chess: Chess, to: Square, shieldedQueenColor: Color | null) {
+export function isShieldedQueenCapture(chess: Chess, to: Square, shieldedQueenColor: ShieldedQueenColor) {
   const targetPiece = chess.get(to)
 
-  return Boolean(shieldedQueenColor && targetPiece?.type === 'q' && targetPiece.color === shieldedQueenColor)
+  if (!shieldedQueenColor || targetPiece?.type !== 'q') {
+    return false
+  }
+
+  return Array.isArray(shieldedQueenColor)
+    ? shieldedQueenColor.includes(targetPiece.color)
+    : targetPiece.color === shieldedQueenColor
 }
 
 export function getAugmentTargets(
   chess: Chess,
   square: Square,
   activeAugment: ActiveAugment | null,
-  shieldedQueenColor: Color | null = null,
+  shieldedQueenColor: ShieldedQueenColor = null,
 ): Square[] {
   if (!activeAugment) {
     return []
@@ -134,7 +142,7 @@ export function isAugmentMove(
   from: Square,
   to: Square,
   activeAugment: ActiveAugment | null,
-  shieldedQueenColor: Color | null = null,
+  shieldedQueenColor: ShieldedQueenColor = null,
 ) {
   return getAugmentTargets(chess, from, activeAugment, shieldedQueenColor).includes(to)
 }
@@ -144,7 +152,7 @@ export function applyAugmentMove(
   from: Square,
   to: Square,
   activeAugment: ActiveAugment,
-  shieldedQueenColor: Color | null = null,
+  shieldedQueenColor: ShieldedQueenColor = null,
 ): string | null {
   const piece = chess.get(from)
   const targetPiece = chess.get(to)

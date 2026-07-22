@@ -90,11 +90,12 @@ describe('App chess flows', () => {
 
     await reachAugmentOffer(user)
 
-    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Choose or ignore')
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('White: choose or ignore')
 
     await user.click(screen.getByRole('button', { name: /Diagonal March/ }))
 
     expect(screen.getByText('Active for White this turn')).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black: choose or ignore')
 
     await user.click(screen.getByRole('gridcell', { name: 'b2 occupied' }))
     await user.click(screen.getByRole('gridcell', { name: 'a3 empty' }))
@@ -122,8 +123,24 @@ describe('App chess flows', () => {
     await reachAugmentOffer(user)
     await user.click(screen.getByRole('button', { name: 'Skip' }))
 
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black: choose or ignore')
+
+    await user.click(screen.getByRole('button', { name: 'Skip' }))
+
     expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Next offer at 12 plies')
     expect(screen.getByText('White to move')).toBeInTheDocument()
+  })
+
+  it('lets both local players choose augments from the same offer window', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await reachAugmentOffer(user)
+    await user.click(screen.getByRole('button', { name: /Diagonal March/ }))
+    await user.click(screen.getByRole('button', { name: /Crooked Bishop/ }))
+
+    expect(screen.getByText('Active for White this turn')).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Next offer at 12 plies')
   })
 
   it('can shield the queen from capture for the opponent turn', async () => {

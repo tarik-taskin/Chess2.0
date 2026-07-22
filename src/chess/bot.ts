@@ -41,7 +41,7 @@ function scoreMove(move: Move) {
   return score
 }
 
-export function chooseBotMove(fen: string, shieldedQueenColor: Color | null = null): BotMove | null {
+export function chooseBotMove(fen: string, shieldedQueenColor: Color | readonly Color[] | null = null): BotMove | null {
   const chess = new Chess(fen)
   const moves = chess.moves({ verbose: true }).filter((move) => !isShieldedQueenCapture(chess, move.to, shieldedQueenColor))
 
