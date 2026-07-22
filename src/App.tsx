@@ -20,7 +20,7 @@ import {
   getGameStatus,
   getLegalTargets,
 } from './chess/game'
-import { chooseBotMove } from './chess/bot'
+import { type BotLevel, chooseBotMove } from './chess/bot'
 
 type MoveRecord = {
   label: string
@@ -45,6 +45,7 @@ type PendingAnimation = {
 
 type GameMode = 'local' | 'bot'
 type PlayerColor = 'white' | 'black'
+type TimeControlId = 'none' | 'blitz' | 'rapid' | 'classic'
 
 type AugmentOffer = {
   ply: number
@@ -54,6 +55,33 @@ type AugmentOffer = {
 type ActiveAugments = Partial<Record<Color, ActiveAugment>>
 
 const promotionPieces: PieceSymbol[] = ['q', 'r', 'b', 'n']
+
+const timeControls: { id: TimeControlId; label: string; seconds: number }[] = [
+  { id: 'none', label: 'No clock', seconds: 0 },
+  { id: 'blitz', label: '3 min', seconds: 180 },
+  { id: 'rapid', label: '5 min', seconds: 300 },
+  { id: 'classic', label: '10 min', seconds: 600 },
+]
+
+const botLevels: { id: BotLevel; label: string }[] = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'normal', label: 'Normal' },
+  { id: 'hard', label: 'Hard' },
+]
+
+function createClockSeconds(timeControlId: TimeControlId) {
+  const seconds = timeControls.find((control) => control.id === timeControlId)?.seconds ?? 0
+
+  return { w: seconds, b: seconds }
+}
+
+function formatClock(seconds: number) {
+  const safeSeconds = Math.max(0, seconds)
+  const minutes = Math.floor(safeSeconds / 60)
+  const remainder = safeSeconds % 60
+
+  return `${minutes}:${remainder.toString().padStart(2, '0')}`
+}
 
 function createSnapshot(
   chess: Chess,
@@ -77,24 +105,31 @@ function App() {
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null)
   const [gameMode, setGameMode] = useState<GameMode>('local')
   const [playerColor, setPlayerColor] = useState<PlayerColor>('white')
+  const [botLevel, setBotLevel] = useState<BotLevel>('normal')
+  const [timeControlId, setTimeControlId] = useState<TimeControlId>('none')
+  const [clockSeconds, setClockSeconds] = useState(() => createClockSeconds('none'))
   const [activeAugments, setActiveAugments] = useState<ActiveAugments>({})
   const [augmentOffer, setAugmentOffer] = useState<AugmentOffer | null>(null)
   const [shieldedQueenColors, setShieldedQueenColors] = useState<Color[]>([])
   const [lastAugmentOfferPly, setLastAugmentOfferPly] = useState(0)
 
   const chess = useMemo(() => new Chess(snapshot.fen), [snapshot.fen])
+  const timeControl = timeControls.find((control) => control.id === timeControlId) ?? timeControls[0]
+  const timeoutColor: Color | null =
+    timeControl.seconds > 0 ? (clockSeconds.w <= 0 ? 'w' : clockSeconds.b <= 0 ? 'b' : null) : null
   const boardOrientation: BoardOrientation = gameMode === 'bot' ? playerColor : 'white'
   const playerTurn: Color = playerColor === 'white' ? 'w' : 'b'
-  const isBotTurn = gameMode === 'bot' && chess.turn() !== playerTurn && !chess.isGameOver()
+  const isBotTurn = gameMode === 'bot' && chess.turn() !== playerTurn && !chess.isGameOver() && !timeoutColor
   const activeAugment = activeAugments[chess.turn()] ?? null
-  const currentOfferColor = augmentOffer?.colors[0] ?? null
-  const activeColor = gameMode === 'local' ? chess.turn() : isBotTurn ? null : playerTurn
+  const currentTurn = chess.turn()
+  const currentOfferColor = augmentOffer?.colors.includes(currentTurn) ? currentTurn : null
+  const activeColor = timeoutColor ? null : gameMode === 'local' ? chess.turn() : isBotTurn ? null : playerTurn
   const squares = useMemo(() => createBoardSquares(chess, boardOrientation), [chess, boardOrientation])
   const status = useMemo(() => getGameStatus(chess), [chess])
   const checkedKingSquare = useMemo(() => getCheckedKingSquare(chess), [chess])
   const legalTargets = useMemo(
     () =>
-      selectedSquare && !isBotTurn
+      selectedSquare && !isBotTurn && !timeoutColor
         ? [
             ...new Set([
               ...getLegalTargets(chess, selectedSquare).filter((target) => !isShieldedQueenCapture(chess, target, shieldedQueenColors)),
@@ -102,9 +137,9 @@ function App() {
             ]),
           ]
         : [],
-    [activeAugment, chess, isBotTurn, selectedSquare, shieldedQueenColors],
+    [activeAugment, chess, isBotTurn, selectedSquare, shieldedQueenColors, timeoutColor],
   )
-  const modeStatus = isBotTurn ? 'Bot thinking' : status.label
+  const modeStatus = timeoutColor ? `${timeoutColor === 'w' ? 'Black' : 'White'} wins on time` : isBotTurn ? 'Bot thinking' : status.label
   const canUndo = positionHistoryRef.current.length > 0
 
   function syncGame(history = snapshot.history, lastMove = snapshot.lastMove) {
@@ -202,7 +237,7 @@ function App() {
   }
 
   function handleMoveAttempt(from: Square, to: Square) {
-    if (isBotTurn) {
+    if (isBotTurn || timeoutColor) {
       return
     }
 
@@ -227,7 +262,7 @@ function App() {
   }
 
   function handleSquareClick(square: Square) {
-    if (isBotTurn) {
+    if (isBotTurn || timeoutColor) {
       return
     }
 
@@ -257,6 +292,7 @@ function App() {
     setAugmentOffer(null)
     setShieldedQueenColors([])
     setLastAugmentOfferPly(0)
+    setClockSeconds(createClockSeconds(timeControlId))
     pendingAnimationRef.current = null
     setSnapshot(createSnapshot(chessRef.current, [], null))
   }
@@ -272,9 +308,31 @@ function App() {
     setAugmentOffer(null)
     setShieldedQueenColors([])
     setLastAugmentOfferPly(0)
+    setClockSeconds(createClockSeconds(timeControlId))
     setGameMode(nextMode)
     setPlayerColor(nextColor)
     setSnapshot(createSnapshot(chessRef.current, [], null))
+  }
+
+  function changeTimeControl(nextTimeControlId: TimeControlId) {
+    botSearchIdRef.current += 1
+    positionHistoryRef.current = []
+    chessRef.current.reset()
+    pendingAnimationRef.current = null
+    setSelectedSquare(null)
+    setPendingPromotion(null)
+    setActiveAugments({})
+    setAugmentOffer(null)
+    setShieldedQueenColors([])
+    setLastAugmentOfferPly(0)
+    setTimeControlId(nextTimeControlId)
+    setClockSeconds(createClockSeconds(nextTimeControlId))
+    setSnapshot(createSnapshot(chessRef.current, [], null))
+  }
+
+  function changeBotLevel(nextBotLevel: BotLevel) {
+    botSearchIdRef.current += 1
+    setBotLevel(nextBotLevel)
   }
 
   function undoMove() {
@@ -365,7 +423,7 @@ function App() {
   }, [snapshot.fen])
 
   useEffect(() => {
-    if (!isBotTurn || pendingPromotion || status.isOver) {
+    if (!isBotTurn || pendingPromotion || status.isOver || timeoutColor) {
       return
     }
 
@@ -378,7 +436,7 @@ function App() {
         return
       }
 
-      const botMove = chooseBotMove(fenAtSearchStart, shieldedQueenColors)
+      const botMove = chooseBotMove(fenAtSearchStart, shieldedQueenColors, botLevel)
 
       if (!botMove) {
         return
@@ -389,7 +447,24 @@ function App() {
 
     return () => window.clearTimeout(timeoutId)
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [isBotTurn, pendingPromotion, shieldedQueenColors, snapshot.fen, status.isOver])
+  }, [botLevel, isBotTurn, pendingPromotion, shieldedQueenColors, snapshot.fen, status.isOver, timeoutColor])
+
+  useEffect(() => {
+    if (timeControl.seconds === 0 || status.isOver || timeoutColor || pendingPromotion) {
+      return
+    }
+
+    const intervalId = window.setInterval(() => {
+      const tickingColor = chessRef.current.turn()
+
+      setClockSeconds((seconds) => ({
+        ...seconds,
+        [tickingColor]: Math.max(0, seconds[tickingColor] - 1),
+      }))
+    }, 1000)
+
+    return () => window.clearInterval(intervalId)
+  }, [pendingPromotion, snapshot.fen, status.isOver, timeControl.seconds, timeoutColor])
 
   useEffect(() => {
     const plyCount = snapshot.history.length
@@ -420,7 +495,17 @@ function App() {
         </div>
 
         <div className="topbar-actions" aria-label="Game controls">
-          <div className="game-status" data-over={status.isOver}>
+          <div className="clock-pair" aria-label="Game clocks">
+            <div className="clock-card" data-active={currentTurn === 'w' && !timeoutColor && timeControl.seconds > 0}>
+              <span>White</span>
+              <strong>{timeControl.seconds > 0 ? formatClock(clockSeconds.w) : '--:--'}</strong>
+            </div>
+            <div className="clock-card" data-active={currentTurn === 'b' && !timeoutColor && timeControl.seconds > 0}>
+              <span>Black</span>
+              <strong>{timeControl.seconds > 0 ? formatClock(clockSeconds.b) : '--:--'}</strong>
+            </div>
+          </div>
+          <div className="game-status" data-over={status.isOver || Boolean(timeoutColor)}>
             {modeStatus}
           </div>
           <button type="button" className="icon-button" onClick={resetGame}>
@@ -476,6 +561,42 @@ function App() {
         ) : (
           <div className="mode-note">Local two-player alternates both sides on this board.</div>
         )}
+      </section>
+
+      <section className="settings-strip" aria-label="Match settings">
+        <div className="setting-group" aria-label="Time control">
+          <span>Clock</span>
+          <div className="segmented-control compact-control">
+            {timeControls.map((control) => (
+              <button
+                key={control.id}
+                type="button"
+                aria-pressed={timeControlId === control.id}
+                onClick={() => changeTimeControl(control.id)}
+              >
+                {control.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {gameMode === 'bot' ? (
+          <div className="setting-group" aria-label="Bot level">
+            <span>Bot</span>
+            <div className="segmented-control compact-control">
+              {botLevels.map((level) => (
+                <button
+                  key={level.id}
+                  type="button"
+                  aria-pressed={botLevel === level.id}
+                  onClick={() => changeBotLevel(level.id)}
+                >
+                  {level.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {activeAugment ? (
@@ -539,6 +660,11 @@ function App() {
                   Skip
                 </button>
               </>
+            ) : augmentOffer ? (
+              <div className="augment-empty">
+                <p className="eyebrow">Augments</p>
+                <h2>{augmentOffer.colors.map((color) => (color === 'w' ? 'White' : 'Black')).join(', ')} offer waiting</h2>
+              </div>
             ) : (
               <div className="augment-empty">
                 <p className="eyebrow">Augments</p>

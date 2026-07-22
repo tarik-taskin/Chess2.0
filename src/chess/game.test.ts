@@ -25,10 +25,13 @@ describe('chess helpers', () => {
 
   it('chooses a legal bot move from the current position', () => {
     const chess = new Chess()
-    const botMove = chooseBotMove(chess.fen())
 
-    expect(botMove).not.toBeNull()
-    expect(chess.move(botMove!)).toBeTruthy()
+    for (const level of ['easy', 'normal', 'hard'] as const) {
+      const botMove = chooseBotMove(chess.fen(), null, level)
+
+      expect(botMove).not.toBeNull()
+      expect(new Chess().move(botMove!)).toBeTruthy()
+    }
   })
 
   it('adds augment targets and applies a pawn diagonal move', () => {

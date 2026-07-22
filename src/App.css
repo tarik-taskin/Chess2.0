@@ -50,6 +50,42 @@ h2 {
   min-width: min-content;
 }
 
+.clock-pair {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.clock-card {
+  min-width: 88px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 244, 210, 0.14);
+  border-radius: 8px;
+  background: rgba(14, 21, 29, 0.72);
+  box-sizing: border-box;
+}
+
+.clock-card[data-active='true'] {
+  border-color: rgba(129, 220, 184, 0.54);
+  background: rgba(18, 49, 45, 0.82);
+}
+
+.clock-card span {
+  color: #92b7b0;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.clock-card strong {
+  color: #fff4d2;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
 .game-status {
   min-width: 176px;
   min-height: 44px;
@@ -117,6 +153,26 @@ h2 {
   margin: 0 auto 18px;
 }
 
+.settings-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: -4px auto 18px;
+}
+
+.setting-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-group > span {
+  color: #92b7b0;
+  font-size: 13px;
+}
+
 .segmented-control {
   display: inline-flex;
   gap: 4px;
@@ -136,6 +192,11 @@ h2 {
   color: #92b7b0;
   background: transparent;
   cursor: pointer;
+}
+
+.compact-control button {
+  min-width: 68px;
+  padding: 0 10px;
 }
 
 .segmented-control button[aria-pressed='true'] {
@@ -647,7 +708,13 @@ h2 {
     flex-wrap: wrap;
   }
 
-  .mode-strip {
+  .mode-strip,
+  .settings-strip {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .setting-group {
     align-items: stretch;
     flex-direction: column;
   }

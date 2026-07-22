@@ -95,13 +95,14 @@ describe('App chess flows', () => {
     await user.click(screen.getByRole('button', { name: /Diagonal March/ }))
 
     expect(screen.getByText('Active for White this turn')).toBeInTheDocument()
-    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black: choose or ignore')
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black offer waiting')
 
     await user.click(screen.getByRole('gridcell', { name: 'b2 occupied' }))
     await user.click(screen.getByRole('gridcell', { name: 'a3 empty' }))
 
     expect(within(screen.getByRole('list', { name: 'Move history' })).getByText('P+ b2-a3')).toBeInTheDocument()
     expect(screen.queryByText('Active for White this turn')).not.toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black: choose or ignore')
   })
 
   it('can choose the pawn summon augment without advancing the turn', async () => {
@@ -123,12 +124,15 @@ describe('App chess flows', () => {
     await reachAugmentOffer(user)
     await user.click(screen.getByRole('button', { name: 'Skip' }))
 
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black offer waiting')
+
+    await user.click(screen.getByRole('gridcell', { name: 'g1 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'f3 empty' }))
+
     expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black: choose or ignore')
-
     await user.click(screen.getByRole('button', { name: 'Skip' }))
-
     expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Next offer at 12 plies')
-    expect(screen.getByText('White to move')).toBeInTheDocument()
+    expect(screen.getByText('Black to move')).toBeInTheDocument()
   })
 
   it('treats moving without choosing an augment as skipping that player offer', async () => {
@@ -154,9 +158,14 @@ describe('App chess flows', () => {
 
     await reachAugmentOffer(user)
     await user.click(screen.getByRole('button', { name: /Diagonal March/ }))
+
+    expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Black offer waiting')
+
+    await user.click(screen.getByRole('gridcell', { name: 'b2 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'a3 empty' }))
     await user.click(screen.getByRole('button', { name: /Crooked Bishop/ }))
 
-    expect(screen.getByText('Active for White this turn')).toBeInTheDocument()
+    expect(screen.getByText('Active for Black this turn')).toBeInTheDocument()
     expect(screen.getByRole('complementary', { name: 'Augment offer' })).toHaveTextContent('Next offer at 12 plies')
   })
 
@@ -168,5 +177,26 @@ describe('App chess flows', () => {
     await user.click(screen.getByRole('button', { name: /Crowned Guard/ }))
 
     expect(screen.getByText('White queen cannot be captured this turn')).toBeInTheDocument()
+  })
+
+  it('shows selectable clocks and ticks the active player clock', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: '3 min' }))
+
+    expect(screen.getAllByText('3:00')).toHaveLength(2)
+
+    await waitFor(() => expect(screen.getByText('2:59')).toBeInTheDocument(), { timeout: 1600 })
+  })
+
+  it('lets the player choose a bot level', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Vs Bot' }))
+    await user.click(screen.getByRole('button', { name: 'Hard' }))
+
+    expect(screen.getByRole('button', { name: 'Hard' })).toHaveAttribute('aria-pressed', 'true')
   })
 })
