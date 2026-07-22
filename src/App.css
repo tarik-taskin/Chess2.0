@@ -184,9 +184,24 @@ h2 {
   font-size: 13px;
 }
 
+.shield-status {
+  border-color: rgba(246, 189, 78, 0.3);
+  color: #ffe5a5;
+  background: rgba(45, 35, 15, 0.72);
+}
+
 .game-layout {
   display: grid;
   place-items: center;
+}
+
+.play-area {
+  display: grid;
+  grid-template-columns: minmax(520px, 760px) minmax(248px, 320px);
+  align-items: start;
+  justify-content: center;
+  gap: 18px;
+  width: 100%;
 }
 
 .board-frame {
@@ -223,7 +238,7 @@ h2 {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, minmax(0, 1fr));
-  width: min(72vh, 760px, calc(100vw - 88px));
+  width: min(72vh, 760px, calc(100vw - 408px));
   aspect-ratio: 1 / 1;
   overflow: hidden;
   border: 1px solid rgba(255, 244, 210, 0.2);
@@ -460,23 +475,9 @@ h2 {
   backdrop-filter: blur(10px);
 }
 
-.augment-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 32;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background:
-    linear-gradient(130deg, rgba(246, 189, 78, 0.14), transparent 34%),
-    linear-gradient(300deg, rgba(129, 220, 184, 0.14), transparent 38%),
-    rgba(7, 11, 16, 0.72);
-  backdrop-filter: blur(12px);
-}
-
-.augment-modal {
-  width: min(860px, 100%);
-  padding: 22px;
+.augment-side-panel {
+  min-height: 420px;
+  padding: 14px;
   border: 1px solid rgba(246, 189, 78, 0.28);
   border-radius: 8px;
   background:
@@ -485,26 +486,35 @@ h2 {
   box-shadow: 0 34px 100px rgba(0, 0, 0, 0.5);
 }
 
-.augment-modal-heading {
+.augment-panel-heading,
+.augment-empty {
   margin-bottom: 18px;
 }
 
-.augment-modal-heading h2 {
+.augment-panel-heading h2,
+.augment-empty h2 {
   color: #fff4d2;
-  font-size: 28px;
+  font-size: 20px;
   letter-spacing: 0;
   text-transform: none;
 }
 
+.augment-panel-heading span {
+  display: block;
+  margin-top: 8px;
+  color: #92b7b0;
+  font-size: 13px;
+}
+
 .augment-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: 1fr;
+  gap: 10px;
 }
 
 .augment-card {
-  min-height: 188px;
-  padding: 16px;
+  min-height: 126px;
+  padding: 14px;
   border: 1px solid rgba(255, 244, 210, 0.16);
   border-radius: 8px;
   color: #fff4d2;
@@ -524,7 +534,7 @@ h2 {
   justify-content: center;
   width: 34px;
   height: 26px;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
   border: 1px solid rgba(129, 220, 184, 0.3);
   border-radius: 6px;
   color: #92d5c1;
@@ -534,16 +544,32 @@ h2 {
 
 .augment-card strong {
   display: block;
-  margin-bottom: 10px;
-  font-size: 20px;
+  margin-bottom: 8px;
+  font-size: 17px;
   line-height: 1.1;
 }
 
 .augment-card p {
   margin: 0;
   color: #b8c8bd;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.4;
+}
+
+.augment-skip {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 12px;
+  border: 1px solid rgba(255, 244, 210, 0.16);
+  border-radius: 8px;
+  color: #92b7b0;
+  background: rgba(255, 244, 210, 0.05);
+  cursor: pointer;
+}
+
+.augment-skip:hover {
+  border-color: rgba(246, 189, 78, 0.52);
+  color: #fff4d2;
 }
 
 .augment-card:hover {
@@ -626,6 +652,7 @@ h2 {
     flex-direction: column;
   }
 
+  .play-area,
   .augment-card-grid {
     grid-template-columns: 1fr;
   }

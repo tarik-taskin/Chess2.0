@@ -1,4 +1,5 @@
-import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js'
+import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js'
+import { isShieldedQueenCapture } from './augments'
 
 export type BotMove = {
   from: Square
@@ -40,9 +41,9 @@ function scoreMove(move: Move) {
   return score
 }
 
-export function chooseBotMove(fen: string): BotMove | null {
+export function chooseBotMove(fen: string, shieldedQueenColor: Color | null = null): BotMove | null {
   const chess = new Chess(fen)
-  const moves = chess.moves({ verbose: true })
+  const moves = chess.moves({ verbose: true }).filter((move) => !isShieldedQueenCapture(chess, move.to, shieldedQueenColor))
 
   if (moves.length === 0) {
     return null

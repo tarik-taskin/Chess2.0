@@ -1,6 +1,6 @@
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
 
-export type AugmentId = 'pawn-diagonal' | 'bishop-knight' | 'summon-pawn'
+export type AugmentId = 'pawn-diagonal' | 'bishop-knight' | 'summon-pawn' | 'queen-shield'
 
 export type Augment = {
   id: AugmentId
@@ -9,7 +9,7 @@ export type Augment = {
 }
 
 export type ActiveAugment = {
-  id: Exclude<AugmentId, 'summon-pawn'>
+  id: Exclude<AugmentId, 'summon-pawn' | 'queen-shield'>
   color: Color
 }
 
@@ -28,6 +28,11 @@ export const augments: Augment[] = [
     id: 'summon-pawn',
     title: 'Royal Squire',
     description: 'Add a new pawn to the nearest empty square around your king.',
+  },
+  {
+    id: 'queen-shield',
+    title: 'Crowned Guard',
+    description: 'Your queen is shielded next turn and cannot be captured.',
   },
 ]
 
@@ -60,7 +65,18 @@ function switchTurn(chess: Chess, movingColor: Color, didResetHalfmoveClock: boo
   chess.load(fenParts.join(' '))
 }
 
-export function getAugmentTargets(chess: Chess, square: Square, activeAugment: ActiveAugment | null): Square[] {
+export function isShieldedQueenCapture(chess: Chess, to: Square, shieldedQueenColor: Color | null) {
+  const targetPiece = chess.get(to)
+
+  return Boolean(shieldedQueenColor && targetPiece?.type === 'q' && targetPiece.color === shieldedQueenColor)
+}
+
+export function getAugmentTargets(
+  chess: Chess,
+  square: Square,
+  activeAugment: ActiveAugment | null,
+  shieldedQueenColor: Color | null = null,
+): Square[] {
   if (!activeAugment) {
     return []
   }
@@ -106,22 +122,34 @@ export function getAugmentTargets(chess: Chess, square: Square, activeAugment: A
       .filter((target): target is Square => {
         const targetPiece = target ? chess.get(target) : null
 
-        return Boolean(target && targetPiece?.color !== piece.color)
+        return Boolean(target && targetPiece?.color !== piece.color && !isShieldedQueenCapture(chess, target, shieldedQueenColor))
       })
   }
 
   return []
 }
 
-export function isAugmentMove(chess: Chess, from: Square, to: Square, activeAugment: ActiveAugment | null) {
-  return getAugmentTargets(chess, from, activeAugment).includes(to)
+export function isAugmentMove(
+  chess: Chess,
+  from: Square,
+  to: Square,
+  activeAugment: ActiveAugment | null,
+  shieldedQueenColor: Color | null = null,
+) {
+  return getAugmentTargets(chess, from, activeAugment, shieldedQueenColor).includes(to)
 }
 
-export function applyAugmentMove(chess: Chess, from: Square, to: Square, activeAugment: ActiveAugment): string | null {
+export function applyAugmentMove(
+  chess: Chess,
+  from: Square,
+  to: Square,
+  activeAugment: ActiveAugment,
+  shieldedQueenColor: Color | null = null,
+): string | null {
   const piece = chess.get(from)
   const targetPiece = chess.get(to)
 
-  if (!piece || piece.color !== activeAugment.color || !isAugmentMove(chess, from, to, activeAugment)) {
+  if (!piece || piece.color !== activeAugment.color || !isAugmentMove(chess, from, to, activeAugment, shieldedQueenColor)) {
     return null
   }
 

@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js'
-import { addPawnNearKing, applyAugmentMove, getAugmentTargets } from './augments'
+import { addPawnNearKing, applyAugmentMove, getAugmentTargets, isShieldedQueenCapture } from './augments'
 import { chooseBotMove } from './bot'
 import { createBoardSquares, getCheckedKingSquare, getLegalTargets } from './game'
 
@@ -47,5 +47,12 @@ describe('chess helpers', () => {
 
     expect(target).toBe('e3')
     expect(chess.get('e3')).toEqual({ type: 'p', color: 'w' })
+  })
+
+  it('detects shielded queen captures', () => {
+    const chess = new Chess('7k/8/8/8/4Q3/8/8/K3q3 b - - 0 1')
+
+    expect(isShieldedQueenCapture(chess, 'e4', 'w')).toBe(true)
+    expect(chooseBotMove(chess.fen(), 'w')?.to).not.toBe('e4')
   })
 })

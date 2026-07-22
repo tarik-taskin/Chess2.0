@@ -11,6 +11,7 @@ import {
   augments,
   getAugmentTargets,
   isAugmentMove,
+  isShieldedQueenCapture,
 } from './chess/augments'
 import {
   type BoardOrientation,
@@ -45,6 +46,11 @@ type PendingAnimation = {
 type GameMode = 'local' | 'bot'
 type PlayerColor = 'white' | 'black'
 
+type AugmentOffer = {
+  ply: number
+  color: Color
+}
+
 const promotionPieces: PieceSymbol[] = ['q', 'r', 'b', 'n']
 
 function createSnapshot(
@@ -70,25 +76,31 @@ function App() {
   const [gameMode, setGameMode] = useState<GameMode>('local')
   const [playerColor, setPlayerColor] = useState<PlayerColor>('white')
   const [activeAugment, setActiveAugment] = useState<ActiveAugment | null>(null)
-  const [pendingAugmentPly, setPendingAugmentPly] = useState<number | null>(null)
+  const [augmentOffer, setAugmentOffer] = useState<AugmentOffer | null>(null)
+  const [shieldedQueenColor, setShieldedQueenColor] = useState<Color | null>(null)
   const [lastAugmentOfferPly, setLastAugmentOfferPly] = useState(0)
 
   const chess = useMemo(() => new Chess(snapshot.fen), [snapshot.fen])
   const boardOrientation: BoardOrientation = gameMode === 'bot' ? playerColor : 'white'
   const playerTurn: Color = playerColor === 'white' ? 'w' : 'b'
   const isBotTurn = gameMode === 'bot' && chess.turn() !== playerTurn && !chess.isGameOver()
-  const activeColor = pendingAugmentPly ? null : gameMode === 'local' ? chess.turn() : isBotTurn ? null : playerTurn
+  const activeColor = gameMode === 'local' ? chess.turn() : isBotTurn ? null : playerTurn
   const squares = useMemo(() => createBoardSquares(chess, boardOrientation), [chess, boardOrientation])
   const status = useMemo(() => getGameStatus(chess), [chess])
   const checkedKingSquare = useMemo(() => getCheckedKingSquare(chess), [chess])
   const legalTargets = useMemo(
     () =>
-      selectedSquare && !isBotTurn && !pendingAugmentPly
-        ? [...new Set([...getLegalTargets(chess, selectedSquare), ...getAugmentTargets(chess, selectedSquare, activeAugment)])]
+      selectedSquare && !isBotTurn
+        ? [
+            ...new Set([
+              ...getLegalTargets(chess, selectedSquare).filter((target) => !isShieldedQueenCapture(chess, target, shieldedQueenColor)),
+              ...getAugmentTargets(chess, selectedSquare, activeAugment, shieldedQueenColor),
+            ]),
+          ]
         : [],
-    [activeAugment, chess, isBotTurn, pendingAugmentPly, selectedSquare],
+    [activeAugment, chess, isBotTurn, selectedSquare, shieldedQueenColor],
   )
-  const modeStatus = pendingAugmentPly ? 'Choose an augment' : isBotTurn ? 'Bot thinking' : status.label
+  const modeStatus = isBotTurn ? 'Bot thinking' : status.label
   const canUndo = positionHistoryRef.current.length > 0
 
   function syncGame(history = snapshot.history, lastMove = snapshot.lastMove) {
@@ -122,6 +134,7 @@ function App() {
 
     try {
       captureMoveAnimation(from, to)
+      const wasShieldedQueenTurn = Boolean(shieldedQueenColor && piece.color !== shieldedQueenColor)
       const move = activeGame.move({ from, to, promotion })
       const nextHistory = [...snapshot.history, { label: move.san }]
 
@@ -129,6 +142,8 @@ function App() {
       setSelectedSquare(null)
       setPendingPromotion(null)
       setActiveAugment(null)
+      setAugmentOffer(null)
+      setShieldedQueenColor(wasShieldedQueenTurn ? null : shieldedQueenColor)
       syncGame(nextHistory, { from: move.from, to: move.to })
     } catch {
       pendingAnimationRef.current = null
@@ -141,7 +156,9 @@ function App() {
     }
 
     captureMoveAnimation(from, to)
-    const label = applyAugmentMove(chessRef.current, from, to, activeAugment)
+    const piece = chessRef.current.get(from)
+    const wasShieldedQueenTurn = Boolean(shieldedQueenColor && piece?.color !== shieldedQueenColor)
+    const label = applyAugmentMove(chessRef.current, from, to, activeAugment, shieldedQueenColor)
 
     if (!label) {
       pendingAnimationRef.current = null
@@ -154,6 +171,8 @@ function App() {
     setSelectedSquare(null)
     setPendingPromotion(null)
     setActiveAugment(null)
+    setAugmentOffer(null)
+    setShieldedQueenColor(wasShieldedQueenTurn ? null : shieldedQueenColor)
     syncGame(nextHistory, { from, to })
   }
 
@@ -169,14 +188,16 @@ function App() {
       return
     }
 
-    const legalMoves = chessRef.current.moves({ square: from, verbose: true })
+    const legalMoves = chessRef.current
+      .moves({ square: from, verbose: true })
+      .filter((move) => !isShieldedQueenCapture(chessRef.current, move.to, shieldedQueenColor))
 
     if (legalMoves.some((move) => move.to === to)) {
       playMove(from, to)
       return
     }
 
-    if (isAugmentMove(chessRef.current, from, to, activeAugment)) {
+    if (isAugmentMove(chessRef.current, from, to, activeAugment, shieldedQueenColor)) {
       playAugmentMove(from, to)
       return
     }
@@ -215,7 +236,8 @@ function App() {
     setSelectedSquare(null)
     setPendingPromotion(null)
     setActiveAugment(null)
-    setPendingAugmentPly(null)
+    setAugmentOffer(null)
+    setShieldedQueenColor(null)
     setLastAugmentOfferPly(0)
     pendingAnimationRef.current = null
     setSnapshot(createSnapshot(chessRef.current, [], null))
@@ -229,7 +251,8 @@ function App() {
     setSelectedSquare(null)
     setPendingPromotion(null)
     setActiveAugment(null)
-    setPendingAugmentPly(null)
+    setAugmentOffer(null)
+    setShieldedQueenColor(null)
     setLastAugmentOfferPly(0)
     setGameMode(nextMode)
     setPlayerColor(nextColor)
@@ -248,7 +271,8 @@ function App() {
     setSelectedSquare(null)
     setPendingPromotion(null)
     setActiveAugment(null)
-    setPendingAugmentPly(null)
+    setAugmentOffer(null)
+    setShieldedQueenColor(null)
     pendingAnimationRef.current = null
     setSnapshot(previousSnapshot)
   }
@@ -267,11 +291,18 @@ function App() {
       } else {
         positionHistoryRef.current.pop()
       }
+    } else if (augment.id === 'queen-shield') {
+      setShieldedQueenColor(currentTurn)
+      setActiveAugment(null)
     } else {
       setActiveAugment({ id: augment.id, color: currentTurn })
     }
 
-    setPendingAugmentPly(null)
+    setAugmentOffer(null)
+  }
+
+  function skipAugmentOffer() {
+    setAugmentOffer(null)
   }
 
   useLayoutEffect(() => {
@@ -307,7 +338,7 @@ function App() {
   }, [snapshot.fen])
 
   useEffect(() => {
-    if (!isBotTurn || pendingPromotion || pendingAugmentPly || status.isOver) {
+    if (!isBotTurn || pendingPromotion || status.isOver) {
       return
     }
 
@@ -320,7 +351,7 @@ function App() {
         return
       }
 
-      const botMove = chooseBotMove(fenAtSearchStart)
+      const botMove = chooseBotMove(fenAtSearchStart, shieldedQueenColor)
 
       if (!botMove) {
         return
@@ -331,17 +362,17 @@ function App() {
 
     return () => window.clearTimeout(timeoutId)
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [isBotTurn, pendingAugmentPly, pendingPromotion, snapshot.fen, status.isOver])
+  }, [isBotTurn, pendingPromotion, shieldedQueenColor, snapshot.fen, status.isOver])
 
   useEffect(() => {
     const plyCount = snapshot.history.length
 
     if (
       plyCount === 0 ||
-      plyCount % 4 !== 0 ||
+      plyCount % 6 !== 0 ||
       lastAugmentOfferPly === plyCount ||
       pendingPromotion ||
-      pendingAugmentPly ||
+      augmentOffer ||
       status.isOver ||
       isBotTurn
     ) {
@@ -350,8 +381,8 @@ function App() {
 
     botSearchIdRef.current += 1
     setLastAugmentOfferPly(plyCount)
-    setPendingAugmentPly(plyCount)
-  }, [isBotTurn, lastAugmentOfferPly, pendingAugmentPly, pendingPromotion, snapshot.history.length, status.isOver])
+    setAugmentOffer({ ply: plyCount, color: chessRef.current.turn() })
+  }, [augmentOffer, isBotTurn, lastAugmentOfferPly, pendingPromotion, snapshot.history.length, status.isOver])
 
   return (
     <main className="app-shell">
@@ -427,18 +458,64 @@ function App() {
         </section>
       ) : null}
 
+      {shieldedQueenColor ? (
+        <section className="augment-status shield-status" aria-label="Shielded queen">
+          <strong>Crowned Guard</strong>
+          <span>{shieldedQueenColor === 'w' ? 'White' : 'Black'} queen cannot be captured this turn</span>
+        </section>
+      ) : null}
+
       <section className="game-layout" aria-label="Chess game">
-        <div className="board-frame">
-          <ChessBoard
-            squares={squares}
-            selectedSquare={selectedSquare}
-            legalTargets={legalTargets}
-            lastMove={snapshot.lastMove}
-            checkedKingSquare={checkedKingSquare}
-            activeColor={activeColor}
-            onSquareClick={handleSquareClick}
-            onMoveAttempt={handleMoveAttempt}
-          />
+        <div className="play-area">
+          <div className="board-frame">
+            <ChessBoard
+              squares={squares}
+              selectedSquare={selectedSquare}
+              legalTargets={legalTargets}
+              lastMove={snapshot.lastMove}
+              checkedKingSquare={checkedKingSquare}
+              activeColor={activeColor}
+              onSquareClick={handleSquareClick}
+              onMoveAttempt={handleMoveAttempt}
+            />
+          </div>
+
+          <aside className="augment-side-panel" aria-label="Augment offer">
+            {augmentOffer ? (
+              <>
+                <div className="augment-panel-heading">
+                  <p className="eyebrow">Augment offer</p>
+                  <h2>Choose or ignore</h2>
+                  <span>
+                    Available for {augmentOffer.color === 'w' ? 'White' : 'Black'} after {augmentOffer.ply} plies
+                  </span>
+                </div>
+                <div className="augment-card-grid">
+                  {augments.map((augment, index) => (
+                    <button
+                      key={augment.id}
+                      type="button"
+                      className="augment-card"
+                      style={{ animationDelay: `${index * 70}ms` }}
+                      onClick={() => chooseAugment(augment)}
+                    >
+                      <span>0{index + 1}</span>
+                      <strong>{augment.title}</strong>
+                      <p>{augment.description}</p>
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="augment-skip" onClick={skipAugmentOffer}>
+                  Skip
+                </button>
+              </>
+            ) : (
+              <div className="augment-empty">
+                <p className="eyebrow">Augments</p>
+                <h2>Next offer at {Math.max(6, Math.ceil((snapshot.history.length + 1) / 6) * 6)} plies</h2>
+              </div>
+            )}
+          </aside>
         </div>
       </section>
 
@@ -484,31 +561,6 @@ function App() {
         </div>
       ) : null}
 
-      {pendingAugmentPly ? (
-        <div className="augment-backdrop" role="presentation">
-          <div className="augment-modal" role="dialog" aria-modal="true" aria-labelledby="augment-title">
-            <div className="augment-modal-heading">
-              <p className="eyebrow">Augment offer</p>
-              <h2 id="augment-title">Choose one</h2>
-            </div>
-            <div className="augment-card-grid">
-              {augments.map((augment, index) => (
-                <button
-                  key={augment.id}
-                  type="button"
-                  className="augment-card"
-                  style={{ animationDelay: `${index * 80}ms` }}
-                  onClick={() => chooseAugment(augment)}
-                >
-                  <span>0{index + 1}</span>
-                  <strong>{augment.title}</strong>
-                  <p>{augment.description}</p>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
     </main>
   )
 }
