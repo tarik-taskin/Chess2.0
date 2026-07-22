@@ -68,4 +68,49 @@ describe('App chess flows', () => {
       { timeout: 1200 },
     )
   })
+
+  it('offers augments every four plies and applies a temporary pawn diagonal move', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('gridcell', { name: 'e2 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'e4 empty' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd7 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd5 empty' }))
+    await user.click(screen.getByRole('gridcell', { name: 'e4 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd5 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd8 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd5 occupied' }))
+
+    expect(screen.getByRole('dialog', { name: 'Choose one' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Diagonal March/ }))
+
+    expect(screen.getByText('Active for White this turn')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('gridcell', { name: 'b2 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'c3 empty' }))
+
+    expect(within(screen.getByRole('list', { name: 'Move history' })).getByText('P+ b2-c3')).toBeInTheDocument()
+    expect(screen.queryByText('Active for White this turn')).not.toBeInTheDocument()
+  })
+
+  it('can choose the pawn summon augment without advancing the turn', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('gridcell', { name: 'e2 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'e4 empty' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd7 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd5 empty' }))
+    await user.click(screen.getByRole('gridcell', { name: 'e4 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd5 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd8 occupied' }))
+    await user.click(screen.getByRole('gridcell', { name: 'd5 occupied' }))
+
+    await user.click(screen.getByRole('button', { name: /Royal Squire/ }))
+
+    expect(screen.getByRole('gridcell', { name: 'e2 occupied' })).toBeInTheDocument()
+    expect(screen.getByText('White to move')).toBeInTheDocument()
+  })
 })

@@ -1,8 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js'
+import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js'
 import { RotateCcw, Undo2 } from 'lucide-react'
 import './App.css'
 import { ChessBoard } from './components/ChessBoard'
+import {
+  type ActiveAugment,
+  type Augment,
+  addPawnNearKing,
+  applyAugmentMove,
+  augments,
+  getAugmentTargets,
+  isAugmentMove,
+} from './chess/augments'
 import {
   type BoardOrientation,
   createBoardSquares,
@@ -12,9 +21,13 @@ import {
 } from './chess/game'
 import { chooseBotMove } from './chess/bot'
 
+type MoveRecord = {
+  label: string
+}
+
 type GameSnapshot = {
   fen: string
-  history: Move[]
+  history: MoveRecord[]
   lastMove: { from: Square; to: Square } | null
 }
 
@@ -34,14 +47,15 @@ type PlayerColor = 'white' | 'black'
 
 const promotionPieces: PieceSymbol[] = ['q', 'r', 'b', 'n']
 
-function createSnapshot(chess: Chess): GameSnapshot {
-  const history = chess.history({ verbose: true })
-  const lastMove = history.at(-1)
-
+function createSnapshot(
+  chess: Chess,
+  history: MoveRecord[],
+  lastMove: { from: Square; to: Square } | null,
+): GameSnapshot {
   return {
     fen: chess.fen(),
     history,
-    lastMove: lastMove ? { from: lastMove.from, to: lastMove.to } : null,
+    lastMove,
   }
 }
 
@@ -49,28 +63,40 @@ function App() {
   const chessRef = useRef(new Chess())
   const pendingAnimationRef = useRef<PendingAnimation | null>(null)
   const botSearchIdRef = useRef(0)
-  const [snapshot, setSnapshot] = useState(() => createSnapshot(chessRef.current))
+  const positionHistoryRef = useRef<GameSnapshot[]>([])
+  const [snapshot, setSnapshot] = useState(() => createSnapshot(chessRef.current, [], null))
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null)
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null)
   const [gameMode, setGameMode] = useState<GameMode>('local')
   const [playerColor, setPlayerColor] = useState<PlayerColor>('white')
+  const [activeAugment, setActiveAugment] = useState<ActiveAugment | null>(null)
+  const [pendingAugmentPly, setPendingAugmentPly] = useState<number | null>(null)
+  const [lastAugmentOfferPly, setLastAugmentOfferPly] = useState(0)
 
   const chess = useMemo(() => new Chess(snapshot.fen), [snapshot.fen])
   const boardOrientation: BoardOrientation = gameMode === 'bot' ? playerColor : 'white'
   const playerTurn: Color = playerColor === 'white' ? 'w' : 'b'
   const isBotTurn = gameMode === 'bot' && chess.turn() !== playerTurn && !chess.isGameOver()
-  const activeColor = gameMode === 'local' ? chess.turn() : isBotTurn ? null : playerTurn
+  const activeColor = pendingAugmentPly ? null : gameMode === 'local' ? chess.turn() : isBotTurn ? null : playerTurn
   const squares = useMemo(() => createBoardSquares(chess, boardOrientation), [chess, boardOrientation])
   const status = useMemo(() => getGameStatus(chess), [chess])
   const checkedKingSquare = useMemo(() => getCheckedKingSquare(chess), [chess])
   const legalTargets = useMemo(
-    () => (selectedSquare && !isBotTurn ? getLegalTargets(chess, selectedSquare) : []),
-    [chess, isBotTurn, selectedSquare],
+    () =>
+      selectedSquare && !isBotTurn && !pendingAugmentPly
+        ? [...new Set([...getLegalTargets(chess, selectedSquare), ...getAugmentTargets(chess, selectedSquare, activeAugment)])]
+        : [],
+    [activeAugment, chess, isBotTurn, pendingAugmentPly, selectedSquare],
   )
-  const modeStatus = isBotTurn ? 'Bot thinking' : status.label
+  const modeStatus = pendingAugmentPly ? 'Choose an augment' : isBotTurn ? 'Bot thinking' : status.label
+  const canUndo = positionHistoryRef.current.length > 0
 
-  function syncGame() {
-    setSnapshot(createSnapshot(chessRef.current))
+  function syncGame(history = snapshot.history, lastMove = snapshot.lastMove) {
+    setSnapshot(createSnapshot(chessRef.current, history, lastMove))
+  }
+
+  function pushUndoSnapshot() {
+    positionHistoryRef.current.push(snapshot)
   }
 
   function captureMoveAnimation(from: Square, to: Square) {
@@ -96,13 +122,39 @@ function App() {
 
     try {
       captureMoveAnimation(from, to)
-      activeGame.move({ from, to, promotion })
+      const move = activeGame.move({ from, to, promotion })
+      const nextHistory = [...snapshot.history, { label: move.san }]
+
+      pushUndoSnapshot()
       setSelectedSquare(null)
       setPendingPromotion(null)
-      syncGame()
+      setActiveAugment(null)
+      syncGame(nextHistory, { from: move.from, to: move.to })
     } catch {
       pendingAnimationRef.current = null
     }
+  }
+
+  function playAugmentMove(from: Square, to: Square) {
+    if (!activeAugment) {
+      return
+    }
+
+    captureMoveAnimation(from, to)
+    const label = applyAugmentMove(chessRef.current, from, to, activeAugment)
+
+    if (!label) {
+      pendingAnimationRef.current = null
+      return
+    }
+
+    const nextHistory = [...snapshot.history, { label }]
+
+    pushUndoSnapshot()
+    setSelectedSquare(null)
+    setPendingPromotion(null)
+    setActiveAugment(null)
+    syncGame(nextHistory, { from, to })
   }
 
   function isPromotionMove(from: Square, to: Square) {
@@ -119,12 +171,20 @@ function App() {
 
     const legalMoves = chessRef.current.moves({ square: from, verbose: true })
 
+    if (legalMoves.some((move) => move.to === to)) {
+      playMove(from, to)
+      return
+    }
+
+    if (isAugmentMove(chessRef.current, from, to, activeAugment)) {
+      playAugmentMove(from, to)
+      return
+    }
+
     if (!legalMoves.some((move) => move.to === to)) {
       setSelectedSquare(null)
       return
     }
-
-    playMove(from, to)
   }
 
   function handleSquareClick(square: Square) {
@@ -136,7 +196,7 @@ function App() {
     const clickedPiece = activeGame.get(square)
 
     if (selectedSquare && legalTargets.includes(square)) {
-      playMove(selectedSquare, square)
+      handleMoveAttempt(selectedSquare, square)
       return
     }
 
@@ -150,31 +210,68 @@ function App() {
 
   function resetGame() {
     botSearchIdRef.current += 1
+    positionHistoryRef.current = []
     chessRef.current.reset()
     setSelectedSquare(null)
     setPendingPromotion(null)
+    setActiveAugment(null)
+    setPendingAugmentPly(null)
+    setLastAugmentOfferPly(0)
     pendingAnimationRef.current = null
-    syncGame()
+    setSnapshot(createSnapshot(chessRef.current, [], null))
   }
 
   function resetForModeChange(nextMode: GameMode, nextColor = playerColor) {
     botSearchIdRef.current += 1
+    positionHistoryRef.current = []
     chessRef.current.reset()
     pendingAnimationRef.current = null
     setSelectedSquare(null)
     setPendingPromotion(null)
+    setActiveAugment(null)
+    setPendingAugmentPly(null)
+    setLastAugmentOfferPly(0)
     setGameMode(nextMode)
     setPlayerColor(nextColor)
-    syncGame()
+    setSnapshot(createSnapshot(chessRef.current, [], null))
   }
 
   function undoMove() {
     botSearchIdRef.current += 1
-    chessRef.current.undo()
+    const previousSnapshot = positionHistoryRef.current.pop()
+
+    if (!previousSnapshot) {
+      return
+    }
+
+    chessRef.current.load(previousSnapshot.fen)
     setSelectedSquare(null)
     setPendingPromotion(null)
+    setActiveAugment(null)
+    setPendingAugmentPly(null)
     pendingAnimationRef.current = null
-    syncGame()
+    setSnapshot(previousSnapshot)
+  }
+
+  function chooseAugment(augment: Augment) {
+    botSearchIdRef.current += 1
+    const currentTurn = chessRef.current.turn()
+
+    if (augment.id === 'summon-pawn') {
+      pushUndoSnapshot()
+      const target = addPawnNearKing(chessRef.current, currentTurn)
+
+      if (target) {
+        setActiveAugment(null)
+        syncGame(snapshot.history, snapshot.lastMove)
+      } else {
+        positionHistoryRef.current.pop()
+      }
+    } else {
+      setActiveAugment({ id: augment.id, color: currentTurn })
+    }
+
+    setPendingAugmentPly(null)
   }
 
   useLayoutEffect(() => {
@@ -210,7 +307,7 @@ function App() {
   }, [snapshot.fen])
 
   useEffect(() => {
-    if (!isBotTurn || pendingPromotion || status.isOver) {
+    if (!isBotTurn || pendingPromotion || pendingAugmentPly || status.isOver) {
       return
     }
 
@@ -233,7 +330,28 @@ function App() {
     }, 450)
 
     return () => window.clearTimeout(timeoutId)
-  }, [isBotTurn, pendingPromotion, snapshot.fen, status.isOver])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBotTurn, pendingAugmentPly, pendingPromotion, snapshot.fen, status.isOver])
+
+  useEffect(() => {
+    const plyCount = snapshot.history.length
+
+    if (
+      plyCount === 0 ||
+      plyCount % 4 !== 0 ||
+      lastAugmentOfferPly === plyCount ||
+      pendingPromotion ||
+      pendingAugmentPly ||
+      status.isOver ||
+      isBotTurn
+    ) {
+      return
+    }
+
+    botSearchIdRef.current += 1
+    setLastAugmentOfferPly(plyCount)
+    setPendingAugmentPly(plyCount)
+  }, [isBotTurn, lastAugmentOfferPly, pendingAugmentPly, pendingPromotion, snapshot.history.length, status.isOver])
 
   return (
     <main className="app-shell">
@@ -255,7 +373,7 @@ function App() {
             type="button"
             className="icon-button"
             onClick={undoMove}
-            disabled={snapshot.history.length === 0}
+            disabled={!canUndo}
           >
             <Undo2 size={18} aria-hidden="true" />
             Undo
@@ -302,6 +420,13 @@ function App() {
         )}
       </section>
 
+      {activeAugment ? (
+        <section className="augment-status" aria-label="Active augment">
+          <strong>{augments.find((augment) => augment.id === activeAugment.id)?.title}</strong>
+          <span>Active for {activeAugment.color === 'w' ? 'White' : 'Black'} this turn</span>
+        </section>
+      ) : null}
+
       <section className="game-layout" aria-label="Chess game">
         <div className="board-frame">
           <ChessBoard
@@ -327,9 +452,9 @@ function App() {
             <li className="empty-history">No moves yet</li>
           ) : (
             snapshot.history.map((move, index) => (
-              <li key={`${move.san}-${index}`}>
+                <li key={`${move.label}-${index}`}>
                 <span>{index + 1}</span>
-                <strong>{move.san}</strong>
+                <strong>{move.label}</strong>
               </li>
             ))
           )}
@@ -355,6 +480,32 @@ function App() {
             <button type="button" className="promotion-cancel" onClick={() => setPendingPromotion(null)}>
               Cancel
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingAugmentPly ? (
+        <div className="augment-backdrop" role="presentation">
+          <div className="augment-modal" role="dialog" aria-modal="true" aria-labelledby="augment-title">
+            <div className="augment-modal-heading">
+              <p className="eyebrow">Augment offer</p>
+              <h2 id="augment-title">Choose one</h2>
+            </div>
+            <div className="augment-card-grid">
+              {augments.map((augment, index) => (
+                <button
+                  key={augment.id}
+                  type="button"
+                  className="augment-card"
+                  style={{ animationDelay: `${index * 80}ms` }}
+                  onClick={() => chooseAugment(augment)}
+                >
+                  <span>0{index + 1}</span>
+                  <strong>{augment.title}</strong>
+                  <p>{augment.description}</p>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       ) : null}

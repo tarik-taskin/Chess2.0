@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js'
+import { addPawnNearKing, applyAugmentMove, getAugmentTargets } from './augments'
 import { chooseBotMove } from './bot'
 import { createBoardSquares, getCheckedKingSquare, getLegalTargets } from './game'
 
@@ -28,5 +29,23 @@ describe('chess helpers', () => {
 
     expect(botMove).not.toBeNull()
     expect(chess.move(botMove!)).toBeTruthy()
+  })
+
+  it('adds augment targets and applies a pawn diagonal move', () => {
+    const chess = new Chess()
+    const activeAugment = { id: 'pawn-diagonal' as const, color: 'w' as const }
+
+    expect(getAugmentTargets(chess, 'b2', activeAugment)).toEqual(expect.arrayContaining(['a3', 'c3']))
+    expect(applyAugmentMove(chess, 'b2', 'c3', activeAugment)).toBe('P+ b2-c3')
+    expect(chess.get('c3')?.type).toBe('p')
+    expect(chess.turn()).toBe('b')
+  })
+
+  it('adds a pawn near the matching king', () => {
+    const chess = new Chess()
+    const target = addPawnNearKing(chess, 'w')
+
+    expect(target).toBe('e3')
+    expect(chess.get('e3')).toEqual({ type: 'p', color: 'w' })
   })
 })
